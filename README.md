@@ -11,7 +11,7 @@ Bir otelin oda yönetimi, misafir kayıtları, rezervasyon süreçleri, check-in
 
 ## 🛠️ Kullanılan Teknolojiler
 * **Veritabanı:** MySQL
-* **Backend:** [Node.js]
+* **Backend:** [Spring Boot]
 * **Frontend:** [HTML/CSS]
 * **Test Araçları:** Postman / Swagger
 
