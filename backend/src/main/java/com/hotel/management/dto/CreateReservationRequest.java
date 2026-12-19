@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 
 public class CreateReservationRequest {
 
@@ -19,7 +20,7 @@ public class CreateReservationRequest {
     @NotNull(message = "Planned check-out date is required")
     private LocalDate plannedCheckOutDate;
 
-    @NotNull(message = "Guest ID is required")
+    @Positive(message = "Guest ID must be positive")
     private Integer guestId;
 
     @NotNull(message = "Room ID is required")

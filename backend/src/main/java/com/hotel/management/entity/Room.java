@@ -73,4 +73,13 @@ public class Room {
         return roomTypeId;
     }
 
+
+    public void markOccupied() {
+        this.status = "Dolu";
+    }
+
+    public void markNeedsCleaning() {
+        this.status = "Temizlikte";
+    }
+
 }

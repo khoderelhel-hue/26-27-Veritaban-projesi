@@ -3,6 +3,7 @@ package com.hotel.management.dto;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import java.time.LocalDate;
 
@@ -20,7 +21,7 @@ public class UpdateReservationRequest {
     @FutureOrPresent(message = "Planned check-out date cannot be in the past")
     private LocalDate plannedCheckOutDate;
 
-    @NotNull(message = "Guest ID is required")
+    @Positive(message = "Guest ID must be positive")
     private Integer guestId;
 
     @NotNull(message = "Room ID is required")

@@ -8,4 +8,5 @@ import java.util.List;
 public interface ReservationRepository extends JpaRepository<Reservation, Integer> {
 
     List<Reservation> findByStatusNot(String status);
+    List<Reservation> findByGuestId(Integer guestId);
 }

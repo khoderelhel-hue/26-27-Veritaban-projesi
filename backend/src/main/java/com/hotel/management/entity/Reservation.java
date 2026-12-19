@@ -101,6 +101,8 @@ public class Reservation {
         this.status = "Onaylandi";
     }
 
+    public void complete() {this.status = "tamamlandi";}
+
     public void updateReservationDetails(
             Integer guestCount,
             LocalDate plannedCheckInDate,

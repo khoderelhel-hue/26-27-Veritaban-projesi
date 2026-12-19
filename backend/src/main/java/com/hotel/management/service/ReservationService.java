@@ -15,6 +15,11 @@ import com.hotel.management.exception.RoomUnavailableException;
 import com.hotel.management.exception.InvalidGuestCountException;
 import com.hotel.management.dto.UpdateReservationRequest;
 import com.hotel.management.exception.InvalidReservationStatusException;
+import com.hotel.management.entity.UserAccount;
+import com.hotel.management.repository.UserAccountRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import com.hotel.management.repository.StayRepository;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -27,16 +32,22 @@ public class ReservationService {
     private final GuestRepository guestRepository;
     private final RoomRepository roomRepository;
     private final RoomTypeRepository roomTypeRepository;
+    private final UserAccountRepository userAccountRepository;
+    private final StayRepository stayRepository;
 
     public ReservationService(
             ReservationRepository reservationRepository,
             GuestRepository guestRepository,
             RoomRepository roomRepository,
-            RoomTypeRepository roomTypeRepository) {
+            RoomTypeRepository roomTypeRepository,
+            UserAccountRepository userAccountRepository,
+            StayRepository stayRepository) {
         this.reservationRepository = reservationRepository;
         this.guestRepository = guestRepository;
         this.roomRepository = roomRepository;
         this.roomTypeRepository = roomTypeRepository;
+        this.userAccountRepository = userAccountRepository;
+        this.stayRepository = stayRepository;
     }
 
 
@@ -49,17 +60,46 @@ public class ReservationService {
     }
 
 
-    public Optional<Reservation> createReservation(CreateReservationRequest request) {
-        if (!request.getPlannedCheckOutDate()
-                .isAfter(request.getPlannedCheckInDate())) {
+    public Optional<Reservation> createReservation(CreateReservationRequest request, String username) {
+
+        Optional<UserAccount> accountResult = userAccountRepository.findByUsername(username);
+
+        if(accountResult.isEmpty()){
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account not found");
+        }
+
+        UserAccount account = accountResult.get();
+        Integer guestId;
+
+        if("Misafir".equals(account.getRole())){
+            guestId = account.getGuestId();
+
+            if (guestId == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Create a guest profile before making a reservation");
+            }
+        }
+        else if("Resepsiyon".equals(account.getRole()) || "Yonetici".equals(account.getRole())){
+
+            guestId = request.getGuestId();
+
+            if(guestId == null){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest ID is required");
+            }
+
+        }
+        else{
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create a reservation");
+        }
+
+
+        if(!request.getPlannedCheckOutDate().isAfter(request.getPlannedCheckInDate())){
             throw new InvalidReservationDateException();
         }
 
-        if (!guestRepository.existsById(request.getGuestId())
-                || !roomRepository.existsById(request.getRoomId())) {
+        if(!guestRepository.existsById(guestId) || !roomRepository.existsById(request.getRoomId())){
             return Optional.empty();
         }
-
 
         List<Room> availableRooms = findAvailableRooms(
                 request.getPlannedCheckInDate(),
@@ -69,8 +109,8 @@ public class ReservationService {
 
         boolean selectedRoomIsAvailable = false;
 
-        for (Room availableRoom : availableRooms) {
-            if(availableRoom.getId().equals(request.getRoomId())) {
+        for (Room room : availableRooms) {
+            if (room.getId().equals(request.getRoomId())) {
                 selectedRoomIsAvailable = true;
                 break;
             }
@@ -80,13 +120,12 @@ public class ReservationService {
             throw new RoomUnavailableException();
         }
 
-
         Reservation reservation = new Reservation(
                 request.getGuestCount(),
                 "Beklemede",
                 request.getPlannedCheckInDate(),
                 request.getPlannedCheckOutDate(),
-                request.getGuestId(),
+                guestId,
                 request.getRoomId()
         );
 
@@ -94,17 +133,50 @@ public class ReservationService {
     }
 
 
-    public Optional<Reservation> cancelReservation(Integer id) {
-        Optional<Reservation> reservation = reservationRepository.findById(id);
+    public Optional<Reservation> cancelReservation(Integer id, String username) {
+        Optional<UserAccount> accountResult = userAccountRepository.findByUsername(username);
 
-        if (reservation.isEmpty()) {
+        if(accountResult.isEmpty()){
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account not found");
+        }
+
+        UserAccount account = accountResult.get();
+
+        Optional<Reservation> reservationResult = reservationRepository.findById(id);
+
+        if(reservationResult.isEmpty()) {
             return Optional.empty();
         }
 
-        Reservation existingReservation = reservation.get();
-        existingReservation.cancel();
+        Reservation reservation = reservationResult.get();
 
-        return Optional.of(reservationRepository.save(existingReservation));
+        if("Misafir".equals(account.getRole())){
+            Integer guestId = account.getGuestId();
+
+            if(guestId == null){
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Guest profile has not been created");
+            }
+
+            if(!guestId.equals(reservation.getGuestId())){
+                return Optional.empty();
+            }
+        } else if(!"Resepsiyon".equals(account.getRole())
+                && !"Yonetici".equals(account.getRole())){
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot cancel this reservation");
+        }
+
+        if(!"Beklemede".equals(reservation.getStatus()) && !"Onaylandi".equals(reservation.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This reservation cannot be cancelled");
+        }
+        if (stayRepository.existsByReservationId(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A reservation cannot be cancelled after check-in");
+        }
+
+
+        reservation.cancel();
+        return Optional.of(reservationRepository.save(reservation));
     }
 
 
@@ -129,19 +201,64 @@ public class ReservationService {
 
 
 
-    public Optional<Reservation> updateReservation(Integer id, UpdateReservationRequest request) {
+    public Optional<Reservation> updateReservation(Integer id, UpdateReservationRequest request, String username) {
+
+        Optional<UserAccount> accountResult = userAccountRepository.findByUsername(username);
+
+        if(accountResult.isEmpty()){
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account not found");
+        }
+
+        UserAccount account = accountResult.get();
+
+        Optional<Reservation> reservationResult = reservationRepository.findById(id);
+
+        if(reservationResult.isEmpty()){
+            return Optional.empty();
+        }
+
+        Reservation reservation = reservationResult.get();
+        Integer guestId;
+
+        if("Misafir".equals(account.getRole())){
+            guestId = account.getGuestId();
+
+            if(guestId == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Guest profile has not been created");
+            }
+
+            if(!guestId.equals(reservation.getGuestId())){
+                return Optional.empty();
+            }
+
+            if (!reservation.getPlannedCheckInDate().isAfter(LocalDate.now())
+                    || !request.getPlannedCheckInDate().isAfter(LocalDate.now())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Reservation can only be updated before check-in");
+            }
+        }
+        else if("Resepsiyon".equals(account.getRole()) || "Yonetici".equals(account.getRole())) {
+            guestId = request.getGuestId();
+
+            if(guestId == null){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest ID is required");
+            }
+        }
+        else {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You cannot update this reservation");
+        }
+
+        if(!"Beklemede".equals(reservation.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This reservation cannot be updated");
+        }
 
         if (!request.getPlannedCheckOutDate().isAfter(request.getPlannedCheckInDate())) {
             throw new InvalidReservationDateException();
         }
 
-        Optional<Reservation> existingReservation = reservationRepository.findById(id);
-
-        if(existingReservation.isEmpty()){
-            return Optional.empty();
-        }
-
-        if(!guestRepository.existsById(request.getGuestId()) || !roomRepository.existsById(request.getRoomId())) {
+        if(!guestRepository.existsById(guestId) || !roomRepository.existsById(request.getRoomId())){
             return Optional.empty();
         }
 
@@ -165,12 +282,11 @@ public class ReservationService {
             throw new RoomUnavailableException();
         }
 
-        Reservation reservation = existingReservation.get();
         reservation.updateReservationDetails(
                 request.getGuestCount(),
                 request.getPlannedCheckInDate(),
                 request.getPlannedCheckOutDate(),
-                request.getGuestId(),
+                guestId,
                 request.getRoomId()
         );
 
@@ -243,6 +359,29 @@ public class ReservationService {
         }
 
         return availableRooms;
+    }
+
+
+    public List<Reservation> findReservationsForGuest(String username) {
+        Optional<UserAccount> accountResult = userAccountRepository.findByUsername(username);
+
+        if(accountResult.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account not found");
+        }
+
+        UserAccount account = accountResult.get();
+
+        if (!"Misafir".equals(account.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only guests can use this endpoint");
+        }
+
+        if (account.getGuestId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Guest profile has not been created");
+        }
+
+        return reservationRepository.findByGuestId(account.getGuestId());
     }
 
 

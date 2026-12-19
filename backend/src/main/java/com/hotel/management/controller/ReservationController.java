@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import java.util.Optional;
 import com.hotel.management.dto.UpdateReservationRequest;
 import org.springframework.web.bind.annotation.PutMapping;
+import java.security.Principal;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -72,9 +73,9 @@ public class ReservationController {
 
 
     @PostMapping
-    public ResponseEntity<Reservation> createReservation(@Valid @RequestBody CreateReservationRequest request){
+    public ResponseEntity<Reservation> createReservation(@Valid @RequestBody CreateReservationRequest request, Principal principal){
 
-        Optional<Reservation> reservation = reservationService.createReservation(request);
+        Optional<Reservation> reservation = reservationService.createReservation(request, principal.getName());
 
         if(reservation.isEmpty()){
             return ResponseEntity.notFound().build();
@@ -84,9 +85,9 @@ public class ReservationController {
     }
 
     @PatchMapping("/{id}/cancel")
-    public ResponseEntity<Reservation> cancelReservation(@PathVariable Integer id){
+    public ResponseEntity<Reservation> cancelReservation(@PathVariable Integer id, Principal principal){
 
-        Optional<Reservation> reservation = reservationService.cancelReservation(id);
+        Optional<Reservation> reservation = reservationService.cancelReservation(id, principal.getName());
 
         if(reservation.isEmpty()){
             return ResponseEntity.notFound().build();
@@ -109,16 +110,22 @@ public class ReservationController {
     @PutMapping("/{id}")
     public ResponseEntity<Reservation> updateReservation(
             @PathVariable Integer id,
-            @Valid @RequestBody UpdateReservationRequest request) {
+            @Valid @RequestBody UpdateReservationRequest request,
+            Principal principal) {
 
         Optional<Reservation> reservation =
-                reservationService.updateReservation(id, request);
+                reservationService.updateReservation(id, request, principal.getName());
 
         if (reservation.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
 
         return ResponseEntity.ok(reservation.get());
+    }
+
+    @GetMapping("/my")
+    public List<Reservation> getMyReservations(Principal principal) {
+        return reservationService.findReservationsForGuest(principal.getName());
     }
 
 
