@@ -63,7 +63,7 @@ Projeyi yerel ortamınızda (local) çalıştırmak için izlenecek adımlar:
    * Uygulama arayüzüne tarayıcınız üzerinden erişim sağlayın.
 
 ---
--- daha sonra düzeltilebilir (khoder- ilk değişiklik 10/17/2026)
+
 ## 👥 Geliştiriciler
 * [KHODER ALMOHAMMAD ALKHAL] - [451973]
 * [ABDULKADİR ELABD ELHAMED] - [452625]
